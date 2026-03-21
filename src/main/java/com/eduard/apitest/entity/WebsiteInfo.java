@@ -31,7 +31,7 @@ public class WebsiteInfo {
     // Stores social media links in a separate joined table automatically
     @ElementCollection
     @CollectionTable(name = "website_socials", joinColumns = @JoinColumn(name = "website_id"))
-    @Column(name = "social_link")
+    @Column(name = "social_link", length = 1000)
     private List<String> socialMediaLinks;
 
 

@@ -2,36 +2,47 @@ package com.eduard.apitest.service;
 
 
 import com.eduard.apitest.entity.WebsiteInfo;
-import com.eduard.apitest.model.ExtractionDTO;
-import com.eduard.apitest.repository.WebsiteInfoRepository;
+import com.eduard.apitest.model.WebsiteInfoDTO;
 import com.eduard.apitest.util.Util;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
-
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import static com.eduard.apitest.util.Util.downloadUrlTemplate;
 
 @Service
+@Slf4j
 public class ExtractionService {
 
     private final RestClient restClient;
-    private final WebsiteInfoRepository repository;
+    private final WebsiteInfoPersistenceService persistenceService;
+    private final RetrievalService retrievalService;
+    private final Executor executorService = Executors.newFixedThreadPool(20);
+
 
     @Value("${com.eduard.update.url}")
     private String downloadUrl;
 
     //this will update the list in a DB
-    public Set<String> updateWebsiteList(){
+    public List<WebsiteInfoDTO> updateWebsiteList(){
 
         String fileId = Util.extractId(downloadUrl); // get only the fileid from the full url
         String cleanedDownloadUrl = downloadUrlTemplate + fileId;  // transform it in a download url
+
+        log.debug("Download URL:");
+        log.debug(cleanedDownloadUrl);
 
         // callout to the url to download the file
         Resource resource = restClient.get()
@@ -39,20 +50,27 @@ public class ExtractionService {
                 .retrieve()
                 .body(Resource.class);
 
-        List<ExtractionDTO> websiteListDTO = getWebsitesListFromCSV(resource); //basic stream
+        if(resource == null || !resource.exists()){
+            log.error("Resource doesn`t exist, no file was downloaded");
+            return null;
+        }
 
-        //maybe its a waste to stream the data twice but for now i need the different cast
-        Set<String> websiteList= websiteListDTO.stream()
-                .map(ExtractionDTO::getWebsite).collect(Collectors.toSet());
+        Set<String> websiteList= getWebsitesListFromCSV(resource); //basic stream
 
+        List<WebsiteInfo> savedWebsites = checkForDuplicatesAndSave(websiteList);
 
-        Set<String> savedWebsites = checkForDuplicatesAndSave(websiteList);
+        //transform the list into a DTO
+        return savedWebsites.stream()
+                .map(websiteInfo -> WebsiteInfoDTO.builder()
+                        .websiteName(websiteInfo.getWebsiteName())
+                        .phoneNumbers(websiteInfo.getPhoneNumbers())
+                        .socials(websiteInfo.getSocialMediaLinks())
+                        .build()).toList();
 
-        return savedWebsites;
     }
 
 
-    List<ExtractionDTO> getWebsitesListFromCSV (Resource resource){
+    Set<String> getWebsitesListFromCSV (Resource resource){
         try (BufferedReader reader = new BufferedReader(
                 new InputStreamReader(resource.getInputStream())
         )) {
@@ -60,9 +78,10 @@ public class ExtractionService {
                     .skip(1) // skip the header
                     .map(line -> {
                         String[] fields = line.split(","); // this is in case another column is added to the csv
-                        return new ExtractionDTO(fields[0]);
+                        return fields[0].trim();
                     })
-                    .toList();
+                    .filter(s -> !s.isEmpty())
+                    .collect(Collectors.toSet());
 
         } catch (Exception e) {
             throw new RuntimeException("Failed to parse CSV file", e);
@@ -70,24 +89,54 @@ public class ExtractionService {
     }
 
 
-    Set<String> checkForDuplicatesAndSave(Set<String> websiteList){
+    List<WebsiteInfo> checkForDuplicatesAndSave(Set<String> websiteList){
 
         // get from db all the records that are in csv
-        Set<String> fetchCurrentData = repository.findExistingNames(websiteList);
+        Set<String> fetchCurrentData = persistenceService.findExistingNames(websiteList);
+
+        log.debug("From the " + websiteList.size() + " records that i found in the CSV");
+        log.debug("I found " + fetchCurrentData.size() + " records already saved");
 
         websiteList.removeAll(fetchCurrentData); // this should get me the websites that are in csv but not in db
 
-        Set<WebsiteInfo> websiteInfoSet = websiteList.stream()
-                .map(WebsiteInfo::new).collect(Collectors.toSet());
+        log.debug("I just have to save " + websiteList.size() + " records");
 
-        repository.saveAll(websiteInfoSet);
+        if(websiteList.isEmpty()) return new ArrayList<>(); // just return an empty list to skip everything else
 
-        return websiteList;
+        //save all new data
+        List<WebsiteInfo> websiteInfoList = getAllDataAndSave(websiteList);
+
+        return websiteInfoList;
+    }
+
+    List<WebsiteInfo> getAllDataAndSave(Set<String> websiteslist){
+
+        //completable future with an executorservice for multithreading
+        List<CompletableFuture<WebsiteInfo>> futureList = websiteslist.stream()
+                .map(url -> CompletableFuture.supplyAsync(() -> retrievalService.extractData(url), executorService)
+                        .orTimeout(30, TimeUnit.SECONDS) // Don't let one slow site hang your app
+                        .exceptionally(ex -> {
+                            log.error("Error scraping {}: {}", url, ex.getMessage());
+                            return new WebsiteInfo(url); // Return skeleton on failure
+                        }))
+                .toList();
+
+        //allof to wait for the stream above to finish
+        CompletableFuture.allOf(futureList.toArray(new CompletableFuture[0])).join();
+            List<WebsiteInfo> fullwebsitedata = futureList.stream()
+                .map(CompletableFuture::join)
+                .toList();
+
+            //save with a custom persistence service for batching
+            persistenceService.saveAllWebsites(fullwebsitedata);
+
+        return fullwebsitedata;
     }
 
 
-    public ExtractionService(RestClient restClient, WebsiteInfoRepository repository) {
+    public ExtractionService(RestClient restClient, WebsiteInfoPersistenceService persistenceService, RetrievalService retrievalService) {
         this.restClient = restClient;
-        this.repository = repository;
+        this.persistenceService = persistenceService;
+        this.retrievalService = retrievalService;
     }
 }

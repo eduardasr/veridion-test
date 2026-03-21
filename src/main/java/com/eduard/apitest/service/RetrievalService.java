@@ -9,9 +9,15 @@ import org.springframework.stereotype.Service;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+
+import static com.eduard.apitest.util.Util.IGNORE_KEYWORDS;
+import static com.eduard.apitest.util.Util.SOCIAL_DOMAINS;
 
 @Service
 public class RetrievalService {
@@ -86,7 +92,7 @@ public class RetrievalService {
 
     private List<String> extractPhoneList(Document page){
 
-        List<String> phoneList = new ArrayList<>();
+        Set<String> phoneList = new HashSet<>();
 
         String phoneRegex = "\\+?\\d{1,4}?[-.\\s]?\\(?\\d{1,3}?\\)?[-.\\s]?\\d{1,4}[-.\\s]?\\d{1,4}[-.\\s]?\\d{1,9}";
         Pattern pattern = Pattern.compile(phoneRegex);
@@ -100,30 +106,47 @@ public class RetrievalService {
                 phoneList.add(phone);
             }
         }
-        return phoneList;
+        return phoneList.stream().toList();
     }
 
-    private List<String> extractSocialList(Document page){
+    private List<String> extractSocialList(Document page) {
+        return page.select("a[href]") // 1. Select all links
+                .stream()
+                .map(element -> element.attr("abs:href").trim().toLowerCase()) // 2. Get absolute URL
+                .filter(this::isSocial) // 3. Keep only social links
+                .map(this::cleanUrl)    // 4. STRIP tracking parameters (the fix!)
+                .filter(url -> !url.isEmpty())
+                .distinct()
+                .toList();  // 5. Use a Set to automatically remove duplicates
+    }
 
-        List<String> socialList = new ArrayList<>();
+    private String cleanUrl(String url) {
+        if (url == null || url.isEmpty()) return "";
 
-        Elements links = page.select("a[href]");
+        // Split by '?' to remove requestparams
+        String base = url.split("\\?")[0];
 
-        for (Element element : links){
-            String url = element.attr("abs:href").toLowerCase().trim();
-
-            if(isSocial(url)) socialList.add(url);
+        // Remove junk after last /
+        if (base.endsWith("/")) {
+            base = base.substring(0, base.length() - 1);
         }
-    return socialList;
+
+        return base;
     }
 
     private boolean isSocial(String url) {
-        return url.contains("facebook.com") ||
-                url.contains("instagram.com") ||
-                url.contains("twitter.com") ||
-                url.contains("x.com") ||
-                url.contains("linkedin.com") ||
-                url.contains("youtube.com") ||
-                url.contains("tiktok.com");
+        if (url == null) return false;
+
+        String lowerUrl = url.toLowerCase();
+
+        boolean isTargetDomain = SOCIAL_DOMAINS.stream().anyMatch(domain ->
+                lowerUrl.contains("://" + domain) ||
+                        lowerUrl.contains("www." + domain)   // Strictier filter to fix the x problem
+        );
+
+        // ignore junk links
+        boolean isNotJunk = IGNORE_KEYWORDS.stream().noneMatch(lowerUrl::contains);
+
+        return isTargetDomain && isNotJunk;
     }
 }
