@@ -1,6 +1,7 @@
 package com.eduard.apitest.controller;
 
 import com.eduard.apitest.service.RetrievalService;
+import org.jsoup.nodes.Document;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,11 +19,14 @@ public class RetrievalController {
     @GetMapping("/getText")
     public ResponseEntity<String> retrieveText(@RequestParam String url){
 
-        String text = retrievalService.retrieveInfo(url);
-
-        if(text == null || text.isEmpty()){
+        Document document = retrievalService.retrieveInfo(url);
+        if(document == null || document.text().isEmpty()){
             return ResponseEntity.noContent().build();
         }
+
+        String text = document.text();
+
+
 
         return ResponseEntity.ok(text);
     }
