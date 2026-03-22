@@ -1,6 +1,5 @@
 package com.eduard.apitest.elasticSearch;
 
-
 import lombok.*;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.elasticsearch.annotations.Document;
@@ -9,8 +8,7 @@ import org.springframework.data.elasticsearch.annotations.FieldType;
 
 import java.util.List;
 
-
-@Document(indexName = "websites")
+@Document(indexName = "company_profiles")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -19,10 +17,16 @@ import java.util.List;
 public class WebsiteInfoSearch {
 
     @Id
-    private Long id;
+    private String websiteName;
 
     @Field(type = FieldType.Text, analyzer = "standard")
-    private String websiteName;
+    private String commercialName;
+
+    @Field(type = FieldType.Text, analyzer = "standard")
+    private String legalName;
+
+    @Field(type = FieldType.Text, analyzer = "standard")
+    private String allNames;
 
     @Field(type = FieldType.Text)
     private List<String> socialLinks;

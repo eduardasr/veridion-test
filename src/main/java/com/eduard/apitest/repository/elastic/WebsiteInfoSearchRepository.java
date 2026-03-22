@@ -3,12 +3,17 @@ package com.eduard.apitest.repository.elastic;
 import com.eduard.apitest.elasticSearch.WebsiteInfoSearch;
 import org.springframework.data.elasticsearch.repository.ElasticsearchRepository;
 import org.springframework.stereotype.Repository;
+
 import java.util.List;
+import java.util.Optional;
 
 @Repository
-public interface WebsiteInfoSearchRepository extends ElasticsearchRepository<WebsiteInfoSearch, Long> {
+public interface WebsiteInfoSearchRepository extends ElasticsearchRepository<WebsiteInfoSearch, String> {
 
-    List<WebsiteInfoSearch> findByWebsiteNameContaining(String name);
-    List<WebsiteInfoSearch> findByWebsiteName(String websiteName);
 
+    Optional<WebsiteInfoSearch> findByDomain(String domain);
+
+    List<WebsiteInfoSearch> findByCommercialName(String commercialName);
+
+    List<WebsiteInfoSearch> findByPhoneNumbersContaining(String phoneNumber);
 }

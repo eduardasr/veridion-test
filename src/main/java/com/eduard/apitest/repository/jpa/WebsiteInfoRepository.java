@@ -8,19 +8,26 @@ import org.springframework.stereotype.Repository;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 @Repository
-public interface WebsiteInfoRepository extends JpaRepository<WebsiteInfo, Long> {
+public interface WebsiteInfoRepository extends JpaRepository<WebsiteInfo, String> {
 
 
-    List<WebsiteInfo> findWebsiteInfoByWebsiteName(String websiteName);
+
+    Optional<WebsiteInfo> findByWebsiteName(String websiteName);
 
     @Query("SELECT w.websiteName FROM WebsiteInfo w WHERE w.websiteName IN :names")
     Set<String> findExistingNames(@Param("names") Collection<String> names);
 
     @Query("SELECT w.websiteName FROM WebsiteInfo w")
     List<String> findAllWebsiteNames();
-    //@Query("SELECT w.websiteName FROM WebsiteInfo w")
-    //List<String> findAllWebsiteNames(Pageable pageable);
+
+    @Query("SELECT w FROM WebsiteInfo w WHERE w.companyCommercialName IS NULL")
+    List<WebsiteInfo> findRecordsMissingMetadata();
+
+    @Query("SELECT w.websiteName, w.phoneNumbers, w.socialMediaLinks FROM WebsiteInfo w WHERE w.websiteName IN :names")
+    List<WebsiteInfo> findRecordsByNames(@Param("names") Collection<String> names);
+
 }

@@ -2,8 +2,11 @@ package com.eduard.apitest.service;
 
 import com.eduard.apitest.entity.WebsiteInfo;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
+import org.jsoup.select.Elements;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -17,134 +20,148 @@ import static com.eduard.apitest.util.Util.IGNORE_KEYWORDS;
 import static com.eduard.apitest.util.Util.SOCIAL_DOMAINS;
 
 @Service
+@Slf4j
 @RequiredArgsConstructor
 public class DataRetrievalService {
 
 
-    public Document retrieveInfo(String url){
+    /**
+     * This method cleans the URL and gets the webpage
+     * It returns a Document object containing the webpage text
+     * It will be called more times to try different sublinks
+     */
+    public Document retrieveInfo(String url) {
+        if (url == null || url.isBlank()) return null;
 
-        if (!url.startsWith("http://") && !url.startsWith("https://")) {
-            url = "https://" + url;
-        }
+        String formattedUrl = url.toLowerCase().startsWith("http") ? url : "https://" + url;
 
         try {
-            return Jsoup.connect(url)
-                    .userAgent("Mozilla/5.0")
-                    .timeout(10000)
+            return Jsoup.connect(formattedUrl)
+                    .userAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+                    .timeout(15000)
+                    .followRedirects(true)
                     .get();
-
         } catch (IOException e) {
+            log.warn("Could not connect to {}: {}", formattedUrl, e.getMessage());
             return null;
         }
-
     }
 
-
-    public WebsiteInfo extractData(String url){
-
+    /**
+     * This method extracts the data required
+     * It will look for phone number and socials by different regex
+     * Builds all into an entity
+     */
+    public WebsiteInfo extractData(String url) {
         Document landingPage = retrieveInfo(url);
 
-        List<String> phoneList = extractPhoneList(landingPage); //try to get from landing page
-        List<String> socialList = extractSocialList(landingPage);
+        if (landingPage == null) {
+            return new WebsiteInfo(url);
+        }
 
-        if(phoneList == null || phoneList.isEmpty()){
-            //try contact page
-            Document contactPage = retrieveInfo(url+"/contact");
-            phoneList = extractPhoneList(contactPage);
+        Set<String> allPhones = new HashSet<>(extractPhoneList(landingPage));
+        Set<String> allSocials = new HashSet<>(extractSocialList(landingPage));
 
-            //if im already here and i have the contact page i can try the socials too
-            if(socialList == null || socialList.isEmpty()){
-                socialList = extractSocialList(contactPage);
+        if (allPhones.isEmpty() || allSocials.isEmpty()) {
+            String contactUrl = findContactPageUrl(landingPage);
+            if (contactUrl != null) {
+                Document contactPage = retrieveInfo(contactUrl);
+                if (contactPage != null) {
+                    allPhones.addAll(extractPhoneList(contactPage));
+                    allSocials.addAll(extractSocialList(contactPage));
+                }
             }
         }
 
-        if(phoneList == null || phoneList.isEmpty()){
-            //try contact page
-            Document contactPage = retrieveInfo(url+"/contact-us");
-            phoneList = extractPhoneList(contactPage);
-
-            //if im already here and i have the contact page i can try the socials too
-            if(socialList == null || socialList.isEmpty()){
-                socialList = extractSocialList(contactPage);
-            }
-        }
-        if(phoneList == null || phoneList.isEmpty()){
-            //try contact page
-            Document contactPage = retrieveInfo(url+"/contactus");
-            phoneList = extractPhoneList(contactPage);
-
-            //if im already here and i have the contact page i can try the socials too
-            if(socialList == null || socialList.isEmpty()){
-                socialList = extractSocialList(contactPage);
-            }
-        }
-
-        //return directly and entity object since i got all the data
         return WebsiteInfo.builder()
                 .websiteName(url)
-                .phoneNumbers(phoneList)
-                .socialMediaLinks(socialList)
+                .phoneNumbers(allPhones.stream().toList())
+                .socialMediaLinks(allSocials.stream().toList())
                 .build();
-
     }
 
-    private List<String> extractPhoneList(Document page){
 
-        Set<String> phoneList = new HashSet<>();
+    /**
+     * Gets the contact page by looking for the css link
+     * A lot better than search blindly for /contact - /contact-us etc
+     */
+    private String findContactPageUrl(Document doc) {
+        Element contactLink = doc.select("a[href*='contact']").first();
+        return (contactLink != null) ? contactLink.attr("abs:href") : null;
+    }
 
+    /**
+     * This method has 2 strategies
+     * First looks for css tags while the Second one uses a regex to get the phone number
+     */
+    private List<String> extractPhoneList(Document page) {
+        if (page == null) return List.of();
+
+        Set<String> phones = new HashSet<>();
+
+        Elements telLinks = page.select("a[href^='tel:']");
+        for (Element link : telLinks) {
+            String tel = link.attr("href").replace("tel:", "").trim();
+            if (tel.length() > 7) phones.add(tel);
+        }
+
+        // Strategy 2 regex
         String phoneRegex = "\\+?\\d{1,4}?[-.\\s]?\\(?\\d{1,3}?\\)?[-.\\s]?\\d{1,4}[-.\\s]?\\d{1,4}[-.\\s]?\\d{1,9}";
         Pattern pattern = Pattern.compile(phoneRegex);
         Matcher matcher = pattern.matcher(page.text());
 
-
-
-        while (matcher.find()){
+        while (matcher.find()) {
             String phone = matcher.group().trim();
-            if (phone.length() > 7){
-                phoneList.add(phone);
+            if (phone.length() > 8 && phone.length() < 20) {
+                phones.add(phone);
             }
         }
-        return phoneList.stream().toList();
+        return phones.stream().toList();
     }
 
+    /**
+     * This method gets the social media links by getting the css tags
+     * It is easier since the social media has almost always a hyperlink
+     * Some filters were added to keep only the hyperlinks that point to a social
+     */
     private List<String> extractSocialList(Document page) {
-        return page.select("a[href]") // 1. Select all links
+        if (page == null) return List.of();
+
+        return page.select("a[href]")
                 .stream()
-                .map(element -> element.attr("abs:href").trim().toLowerCase()) // 2. Get absolute URL
-                .filter(this::isSocial) // 3. Keep only social links
-                .map(this::cleanUrl)    // 4. STRIP tracking parameters (the fix!)
+                .map(element -> element.attr("abs:href").trim().toLowerCase())
+                .filter(this::isSocial)
+                .map(this::cleanUrl)
                 .filter(url -> !url.isEmpty())
                 .distinct()
-                .toList();  // 5. Use a Set to automatically remove duplicates
+                .toList();
     }
 
+    /**
+     * This method cleans the url
+     */
     private String cleanUrl(String url) {
         if (url == null || url.isEmpty()) return "";
-
-        // Split by '?' to remove requestparams
         String base = url.split("\\?")[0];
-
-        // Remove junk after last /
         if (base.endsWith("/")) {
             base = base.substring(0, base.length() - 1);
         }
-
         return base;
     }
 
+    /**
+     * This method filters the links
+     * Returns true if matches a social domain
+     */
     private boolean isSocial(String url) {
-        if (url == null) return false;
-
+        if (url == null || url.isBlank()) return false;
         String lowerUrl = url.toLowerCase();
 
         boolean isTargetDomain = SOCIAL_DOMAINS.stream().anyMatch(domain ->
-                lowerUrl.contains("://" + domain) ||
-                        lowerUrl.contains("www." + domain)   // Strictier filter to fix the x problem
+                lowerUrl.contains("://" + domain) || lowerUrl.contains("www." + domain)
         );
 
-        // ignore junk links
         boolean isNotJunk = IGNORE_KEYWORDS.stream().noneMatch(lowerUrl::contains);
-
         return isTargetDomain && isNotJunk;
     }
 }
