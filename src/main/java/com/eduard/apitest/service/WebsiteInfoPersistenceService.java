@@ -24,19 +24,6 @@ public class WebsiteInfoPersistenceService {
     private final WebsiteInfoRepository repository;
     private final WebsiteInfoSearchRepository elasticRepository;
 
-    @Value("${com.eduard.batch.size:50}")
-    private int configBatchSize;
-
-    public void saveAllWebsites(List<WebsiteInfo> websiteList) {
-        if (websiteList == null || websiteList.isEmpty()) return;
-
-        for (int i = 0; i < websiteList.size(); i += configBatchSize) {
-            int end = Math.min(i + configBatchSize, websiteList.size());
-            List<WebsiteInfo> batch = websiteList.subList(i, end);
-
-            saveBatch(batch);
-        }
-    }
 
     @Transactional
     public void saveBatch(List<WebsiteInfo> batch) {
@@ -47,9 +34,14 @@ public class WebsiteInfoPersistenceService {
                 .map(this::mapToSearchDoc)
                 .toList();
 
-       elasticRepository.saveAll(elasticData);
-
+        try {
+            elasticRepository.saveAll(elasticData);
+        }catch (Exception e){ // runtimeException should trigger a rollback
+            throw new RuntimeException("Elastic save failed, will rollback DB data");
+        }
+        log.debug("Saving data");
     }
+
 
     private WebsiteInfoSearch mapToSearchDoc(WebsiteInfo info) {
         return WebsiteInfoSearch.builder()

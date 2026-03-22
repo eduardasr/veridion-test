@@ -4,6 +4,7 @@ package com.eduard.apitest.service;
 import com.eduard.apitest.entity.WebsiteInfo;
 import com.eduard.apitest.model.WebsiteInfoDTO;
 import com.eduard.apitest.util.Util;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
@@ -24,16 +25,19 @@ import static com.eduard.apitest.util.Util.downloadUrlTemplate;
 
 @Service
 @Slf4j
+@RequiredArgsConstructor
 public class ExtractionService {
 
     private final RestClient restClient;
     private final WebsiteInfoPersistenceService persistenceService;
-    private final RetrievalService retrievalService;
+    private final DataRetrievalService dataRetrievalService;
     private final Executor executorService = Executors.newFixedThreadPool(20);
 
 
     @Value("${com.eduard.update.url}")
     private String downloadUrl;
+    @Value("${com.eduard.batch.size:50}")
+    private int configBatchSize;
 
     //this will update the list in a DB
     public List<WebsiteInfoDTO> updateWebsiteList(){
@@ -113,7 +117,7 @@ public class ExtractionService {
 
         //completable future with an executorservice for multithreading
         List<CompletableFuture<WebsiteInfo>> futureList = websiteslist.stream()
-                .map(url -> CompletableFuture.supplyAsync(() -> retrievalService.extractData(url), executorService)
+                .map(url -> CompletableFuture.supplyAsync(() -> dataRetrievalService.extractData(url), executorService)
                         .orTimeout(30, TimeUnit.SECONDS) // Don't let one slow site hang your app
                         .exceptionally(ex -> {
                             log.error("Error scraping {}: {}", url, ex.getMessage());
@@ -128,16 +132,16 @@ public class ExtractionService {
                 .map(CompletableFuture::join)
                 .toList();
 
-            //save with a custom persistence service for batching
-            persistenceService.saveAllWebsites(fullwebsitedata);
+
+            //save the data in chunk with a custom persistence service
+        for (int i = 0; i < fullwebsitedata.size(); i += configBatchSize) {
+            int end = Math.min(i + configBatchSize, fullwebsitedata.size());
+            List<WebsiteInfo> batch = fullwebsitedata.subList(i, end);
+
+            persistenceService.saveBatch(fullwebsitedata);
+        }
 
         return fullwebsitedata;
     }
 
-
-    public ExtractionService(RestClient restClient, WebsiteInfoPersistenceService persistenceService, RetrievalService retrievalService) {
-        this.restClient = restClient;
-        this.persistenceService = persistenceService;
-        this.retrievalService = retrievalService;
-    }
 }

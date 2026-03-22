@@ -1,7 +1,7 @@
 package com.eduard.apitest.controller;
 
 import com.eduard.apitest.entity.WebsiteInfo;
-import com.eduard.apitest.service.RetrievalService;
+import com.eduard.apitest.service.DataRetrievalService;
 import com.eduard.apitest.service.WebsiteInfoPersistenceService;
 import lombok.extern.slf4j.Slf4j;
 import org.jsoup.nodes.Document;
@@ -23,7 +23,7 @@ import java.util.List;
 public class RetrievalController {
 
     @Autowired
-    RetrievalService retrievalService;
+    DataRetrievalService dataRetrievalService;
 
     @Autowired
     WebsiteInfoPersistenceService persistenceService;
@@ -31,7 +31,7 @@ public class RetrievalController {
     @GetMapping("/getText")
     public ResponseEntity<String> retrieveText(@RequestParam String url){
 
-        Document document = retrievalService.retrieveInfo(url);
+        Document document = dataRetrievalService.retrieveInfo(url);
         String text = document.text();
 
         if(document == null || document.text().isEmpty()){

@@ -1,16 +1,39 @@
 services:
+  # 1. Your Spring Boot App
+  api-service:
+    build: . # Looks for 'Dockerfile' in the current folder
+    container_name: spring-api
+    ports:
+      - "8080:8080"
+    environment:
+      # CRITICAL: Use the service name 'elasticsearch', not 'localhost'
+      - SPRING_ELASTICSEARCH_URIS=http://elasticsearch:9200
+      - SPRING_DATASOURCE_URL=jdbc:h2:file:/data/demo;DB_CLOSE_DELAY=-1
+    depends_on:
+      elasticsearch:
+        condition: service_healthy # Wait until ES is actually ready
+    networks:
+      - elastic
+
+  # 2. Elasticsearch Engine
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:8.12.0
     container_name: elasticsearch
     environment:
       - discovery.type=single-node
-      - xpack.security.enabled=false # Disabled for easy local development
+      - xpack.security.enabled=false
       - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
     ports:
       - 9200:9200
     networks:
       - elastic
+    healthcheck: # This tells the API service when it's safe to connect
+      test: ["CMD-SHELL", "curl -s http://localhost:9200/_cluster/health | grep -vq '\"status\":\"red\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
+  # 3. Kibana UI
   kibana:
     image: docker.elastic.co/kibana/kibana:8.12.0
     container_name: kibana
@@ -20,6 +43,8 @@ services:
       - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
     networks:
       - elastic
+    depends_on:
+      - elasticsearch
 
 networks:
   elastic:

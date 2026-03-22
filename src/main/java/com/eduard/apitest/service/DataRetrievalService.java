@@ -1,26 +1,24 @@
 package com.eduard.apitest.service;
 
 import com.eduard.apitest.entity.WebsiteInfo;
+import lombok.RequiredArgsConstructor;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
-import org.jsoup.nodes.Element;
-import org.jsoup.select.Elements;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 import static com.eduard.apitest.util.Util.IGNORE_KEYWORDS;
 import static com.eduard.apitest.util.Util.SOCIAL_DOMAINS;
 
 @Service
-public class RetrievalService {
+@RequiredArgsConstructor
+public class DataRetrievalService {
 
 
     public Document retrieveInfo(String url){
