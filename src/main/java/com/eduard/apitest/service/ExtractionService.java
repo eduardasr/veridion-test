@@ -123,7 +123,8 @@ public class ExtractionService {
 
         //allof to wait for the stream above to finish
         CompletableFuture.allOf(futureList.toArray(new CompletableFuture[0])).join();
-            List<WebsiteInfo> fullwebsitedata = futureList.stream()
+
+        List<WebsiteInfo> fullwebsitedata = futureList.stream()
                 .map(CompletableFuture::join)
                 .toList();
 
