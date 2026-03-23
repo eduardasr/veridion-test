@@ -15,6 +15,7 @@ import org.springframework.web.client.RestClient;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static com.eduard.apitest.util.Util.downloadUrlTemplate;
 
@@ -26,6 +27,7 @@ public class CompanyEnrichmentService {
     private final RestClient restClient;
     private final WebsiteInfoRepository sqlRepository;
     private final WebsiteInfoPersistenceService persistenceService;
+    private final AtomicBoolean isJobRunning = new AtomicBoolean(false);
 
     @Value("${com.eduard.enrichment.url}")
     private String metadataUrl;
@@ -40,6 +42,12 @@ public class CompanyEnrichmentService {
      */
     @Transactional
     public void enrichCompanyData() {
+
+        if (!isJobRunning.compareAndSet(false, true)) {
+            log.warn("An extraction job is already in progress.");
+            return;
+        }
+
         String fileId = Util.extractId(metadataUrl);
         String cleanedDownloadUrl = downloadUrlTemplate + fileId;
 

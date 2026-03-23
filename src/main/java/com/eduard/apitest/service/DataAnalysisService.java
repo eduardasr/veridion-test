@@ -11,18 +11,10 @@ import java.util.List;
 @Slf4j
 public class DataAnalysisService {
 
-
-    /**
-     * This method returns a DTO object containing different sums
-     * It counts records containing one/all/no columns
-     */
     public DataAnalysisDTO runQuickAnalysis(List<WebsiteInfo> data) {
         if (data == null || data.isEmpty()) {
             log.warn("Analysis skipped: No data records found.");
-            return DataAnalysisDTO.builder()
-                    .totalRecords(0)
-                    .recordsWithoutAnyScrapedData(0)
-                    .build();
+            return DataAnalysisDTO.builder().totalRecords(0).build();
         }
 
         int total = data.size();
@@ -33,6 +25,7 @@ public class DataAnalysisService {
         int enrichedWithNames = 0;
 
         for (WebsiteInfo site : data) {
+            // Check existence and content
             boolean hasPhones = site.getPhoneNumbers() != null && !site.getPhoneNumbers().isEmpty();
             boolean hasSocials = site.getSocialMediaLinks() != null && !site.getSocialMediaLinks().isEmpty();
 
@@ -41,38 +34,34 @@ public class DataAnalysisService {
 
             if (isEnriched) enrichedWithNames++;
 
+            // Precise bucket logic
             if (hasPhones && hasSocials) {
                 both++;
             } else if (hasPhones) {
-                onlyPhones++;
+                onlyPhones++; // Has phones, but NO socials
             } else if (hasSocials) {
-                onlySocials++;
+                onlySocials++; // Has socials, but NO phones
             } else {
-                neither++;
+                neither++; // Has neither
             }
         }
 
-        double coverage = ((double) (total - neither) / total) * 100;
-        double enrichmentRate = ((double) enrichedWithNames / total) * 100;
-
         log.info("=========================================");
-        log.info("   DATA EXTRACTION & ENRICHMENT REPORT   ");
+        log.info("   DATA EXTRACTION ANALYSIS REPORT      ");
         log.info("=========================================");
-        log.info("Total Records in System    : {}", total);
-        log.info("Scraping Coverage          : {}%", String.format("%.2f", coverage));
-        log.info("Enrichment Fill Rate       : {}%", String.format("%.2f", enrichmentRate));
-        log.info("-----------------------------------------");
-        log.info("Records with Official Names: {}", enrichedWithNames);
-        log.info("Records with Phone Numbers : {}", (both + onlyPhones));
-        log.info("Records with Social Links  : {}", (both + onlySocials));
-        log.info("Zero Scraped Data Found    : {}", neither);
+        log.info("Total Websites Analyzed    : {}", total);
+        log.info("Websites (Both)            : {}", both);
+        log.info("Websites (Only Phones)     : {}", onlyPhones);
+        log.info("Websites (Only Socials)    : {}", onlySocials);
+        log.info("Websites (Empty/Neither)   : {}", neither);
         log.info("=========================================");
 
         return DataAnalysisDTO.builder()
                 .totalRecords(total)
-                .recordsWithoutAnyScrapedData(neither)
-                .recordsWithPhone(both + onlyPhones)
-                .recordsWithSocial(both + onlySocials)
+                .bothPhoneAndSocial(both)
+                .onlyPhones(onlyPhones)
+                .onlySocials(onlySocials)
+                .neither(neither)
                 .build();
     }
 }

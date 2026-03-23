@@ -11,7 +11,7 @@ import java.util.Optional;
 public interface WebsiteInfoSearchRepository extends ElasticsearchRepository<WebsiteInfoSearch, String> {
 
 
-    Optional<WebsiteInfoSearch> findByDomain(String domain);
+    Optional<WebsiteInfoSearch> findByWebsiteName(String websiteName);
 
     List<WebsiteInfoSearch> findByCommercialName(String commercialName);
 

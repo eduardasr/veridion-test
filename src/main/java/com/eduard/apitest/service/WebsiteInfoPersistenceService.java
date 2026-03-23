@@ -49,7 +49,7 @@ public class WebsiteInfoPersistenceService {
      */
     @Transactional
     public void saveBatch(List<WebsiteInfo> websiteInfoList) {
-        if (websiteInfoList.isEmpty()) return;
+        if (websiteInfoList.isEmpty()) return; 
 
         log.info("Saving batch of {} records to SQL and Elasticsearch", websiteInfoList.size());
 

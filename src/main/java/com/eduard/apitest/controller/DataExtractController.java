@@ -55,7 +55,7 @@ public class DataExtractController {
             log.warn("Stats requested but no report available yet.");
             return ResponseEntity.ok(DataAnalysisDTO.builder()
                     .totalRecords(0)
-                    .recordsWithoutAnyScrapedData(0)
+                    .neither(0)
                     .build());
         }
 

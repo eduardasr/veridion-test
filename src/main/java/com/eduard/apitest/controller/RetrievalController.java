@@ -55,7 +55,7 @@ public class RetrievalController {
      */
     @GetMapping("/companies")
     public ResponseEntity<Page<WebsiteInfo>> getAllCompanies(
-            @PageableDefault(size = 20, sort = "domain") Pageable pageable) {
+            @PageableDefault(size = 20, sort = "websiteName") Pageable pageable) {
 
         Page<WebsiteInfo> companies = persistenceService.findAll(pageable);
         return companies.isEmpty() ? ResponseEntity.noContent().build() : ResponseEntity.ok(companies);

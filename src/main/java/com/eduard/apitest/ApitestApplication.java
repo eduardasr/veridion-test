@@ -6,8 +6,8 @@ import org.springframework.data.elasticsearch.repository.config.EnableElasticsea
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 
 @SpringBootApplication
-@EnableJpaRepositories(basePackages = "com.eduard.apitest.repository.jpa")
-@EnableElasticsearchRepositories(basePackages = "com.eduard.apitest.repository.elastic")
+//@EnableJpaRepositories(basePackages = "com.eduard.apitest.repository.jpa")
+//@EnableElasticsearchRepositories(basePackages = "com.eduard.apitest.repository.elastic")
 public class ApitestApplication {
 
     public static void main(String[] args) {
